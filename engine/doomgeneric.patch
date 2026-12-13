@@ -1,0 +1,40 @@
+diff --git a/doomgeneric/i_input.c b/doomgeneric/i_input.c
+index 7ec4b63..308b1bb 100644
+--- a/doomgeneric/i_input.c
++++ b/doomgeneric/i_input.c
+@@ -241,6 +241,14 @@ static unsigned char TranslateKey(unsigned char key)
+ 
+ static unsigned char GetTypedChar(unsigned char key)
+ {
++#ifdef CC_BACKEND
++    extern unsigned char CC_GetTypedChar(unsigned char key);
++    unsigned char cc_ch = CC_GetTypedChar(key);
++    if (cc_ch != 0)
++    {
++        return cc_ch;
++    }
++#endif
+     key = TranslateKey(key);
+ 
+     // Is shift held down?  If so, perform a translation.
+@@ -319,7 +327,6 @@ void I_GetEvent(void)
+             {
+                 D_PostEvent(&event);
+             }
+-            break;
+         }
+     }
+ 
+diff --git a/doomgeneric/i_sound.c b/doomgeneric/i_sound.c
+index c80a9d1..a421e90 100644
+--- a/doomgeneric/i_sound.c
++++ b/doomgeneric/i_sound.c
+@@ -18,7 +18,7 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ 
+-#if defined(FEATURE_SOUND) && !defined(__DJGPP__)
++#if defined(FEATURE_SOUND) && !defined(__DJGPP__) && !defined(CC_SOUND)
+ #include <SDL_mixer.h>
+ #endif
+ 

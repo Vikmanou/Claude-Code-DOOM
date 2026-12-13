@@ -1,0 +1,8 @@
+.claude-plugin/types/
+engine/build/
+engine/cc-doom
+engine/cc-doom.map
+*.o
+*.pcm
+*.mp4
+.DS_Store

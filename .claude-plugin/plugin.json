@@ -1,0 +1,8 @@
+{
+  "name": "cc-doom",
+  "version": "1.0.0",
+  "description": "Play 35 FPS Chocolate DOOM natively inside Claude Code via /doom with audio",
+  "author": { "name": "Vikmanou", "url": "https://github.com/Vikmanou" },
+  "repository": "https://github.com/Vikmanou/Claude-Code-DOOM",
+  "license": "GPL-2.0-or-later"
+}
