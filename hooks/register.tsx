@@ -54,8 +54,19 @@ function fit(
   return { columns, rows }
 }
 
+function normalizeKey(rawKey: string, isShift: boolean): { key: string; shift: number } {
+  let key = rawKey === ' ' ? 'space' : rawKey
+  let shift = isShift ? 1 : 0
+  if (key.length === 1 && key >= 'A' && key <= 'Z') {
+    shift = 1
+    key = key.toLowerCase()
+  }
+  return { key, shift }
+}
+
 async function getPaths($: Pick<CoreEngineInterface, 'env'>) {
-  const userHome = (await $.env.get('HOME')) ?? ''
+  const userHome = await $.env.get('HOME')
+  if (!userHome) return undefined
   const dataDir = `${userHome}/.local/share/cc-doom`
   const wadDir = `${dataDir}/wad`
   return {
@@ -90,8 +101,9 @@ let blitting = false
 async function pickWad(
   $: Pick<CoreEngineInterface, 'fs' | 'env'>,
   asked: string,
-): Promise<string> {
+): Promise<string | undefined> {
   const p = await getPaths($)
+  if (!p) return undefined
   const arg = asked.trim()
   if (arg === '1' || arg.toLowerCase() === 'freedoom1') return p.freedoom1
   if (arg === '2' || arg.toLowerCase() === 'freedoom2') {
@@ -209,8 +221,9 @@ async function start($: Engine & Pick<CoreEngineInterface, 'env'>, wad: string) 
   muted = false
   mode = modeOverride ?? 'raster'
 
-  const { bin, dataDir } = await getPaths($)
-  const { token } = await $.process.open({ argv: [bin, '-iwad', wad], cwd: dataDir })
+  const paths = await getPaths($)
+  if (!paths) return
+  const { token } = await $.process.open({ argv: [paths.bin, '-iwad', wad], cwd: paths.dataDir })
   child = token
   $.ui.invalidate('ui.render')
   if (size.columns && size.rows) {
@@ -323,14 +336,17 @@ export const register: Register = on => {
       return { text: 'DOOM stopped.' }
     }
 
-    const { bin } = await getPaths($)
-    if (!(await $.fs.exists(bin))) {
-      return { text: `cc-doom binary not found at ${bin}. Run ./install.sh to build it.` }
+    const paths = await getPaths($)
+    if (!paths) {
+      return { text: 'HOME is not set, so cc-doom cannot locate ~/.local/share/cc-doom.' }
+    }
+    if (!(await $.fs.exists(paths.bin))) {
+      return { text: `Could not find ${paths.bin}. Run ./install.sh to build it.` }
     }
 
     const wad = await pickWad($, arg)
-    if (!(await $.fs.exists(wad))) {
-      return { text: `No WAD at ${wad}. Run ./install.sh or place an IWAD in ~/.local/share/cc-doom/wad/.` }
+    if (!wad || !(await $.fs.exists(wad))) {
+      return { text: `No WAD found at ${wad ?? paths.wadDir}. Run ./install.sh or put an IWAD in ~/.local/share/cc-doom/wad/.` }
     }
 
     if (child && wad !== playing) {
@@ -364,12 +380,7 @@ export const register: Register = on => {
   })
 
   on('ui.key', { component: 'Pane', requestId: PANE, key: DOCKED_KEYS }, async ($, e) => {
-    let key = e.key === ' ' ? 'space' : e.key
-    let shift = e.shift ? 1 : 0
-    if (key.length === 1 && key >= 'A' && key <= 'Z') {
-      shift = 1
-      key = key.toLowerCase()
-    }
+    const { key, shift } = normalizeKey(e.key, Boolean(e.shift))
     await handleKey($, key, shift)
     return {}
   })

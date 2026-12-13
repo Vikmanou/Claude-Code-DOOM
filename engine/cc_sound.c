@@ -144,7 +144,7 @@ static cached_sfx_t *load_sfx(sfxinfo_t *sfxinfo)
     uint32_t count = (uint32_t)data[4] | ((uint32_t)data[5] << 8) |
                      ((uint32_t)data[6] << 16) | ((uint32_t)data[7] << 24);
 
-    if (fmt != 3 || rate < 4000 || rate > 96000) {
+    if (fmt != 3 || rate < 4000 || rate > 48000) {
         W_ReleaseLumpNum(lumpnum);
         return NULL;
     }
@@ -533,7 +533,6 @@ static void *audio_thread_fn(void *arg)
 
         if (dump_fp) {
             fwrite(out, 1, sizeof(out), dump_fp);
-            fflush(dump_fp);
         }
         if (pa_handle) {
             int err = 0;
@@ -614,6 +613,10 @@ void CC_ShutdownAudio(void)
     if (pa_handle && p_pa_simple_free) {
         p_pa_simple_free(pa_handle);
         pa_handle = NULL;
+    }
+    if (pa_lib) {
+        dlclose(pa_lib);
+        pa_lib = NULL;
     }
     if (dump_fp) {
         fclose(dump_fp);

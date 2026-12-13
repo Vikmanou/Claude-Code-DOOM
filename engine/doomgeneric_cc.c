@@ -1,14 +1,4 @@
-// doomgeneric backend for Claude Code (/doom plugin).
-//
-// Features:
-//  - Native 320x200 DOOM framebuffer at authentic 35 FPS (no frame-drop judder)
-//  - Dual rendering:
-//      1) True-pixel Image mode (/dev/shm ping-pong RGB24) for Kitty/Ghostty/iTerm2
-//      2) Ward least-squares optimal 22-glyph solid BMP block Raster renderer
-//         (4x8 subpixel sampling + <=1020 color-pair palette budgeting) for all terminals
-//  - Context-aware input (gameplay, menus, automap, savegame typing, cheat codes,
-//    Always-Run toggle, Shift-to-run, opposite-axis cancellation)
-//  - Pure-C stereo DMX SFX + DOOM MUS music (cc_sound.c)
+// doomgeneric backend for Claude Code (/doom).
 //
 // stdin commands (one per line):
 //   K <name> [shift]   key pressed (e.g. "K up 0", "K w 1", "K space 0")
@@ -398,14 +388,7 @@ static void poll_stdin(void)
             int sh = 0;
             int got = sscanf(start + 2, "%31s %d", kname, &sh);
             if (got >= 1) {
-                // Support legacy numeric key protocol too if ever sent
-                if (isdigit((unsigned char)kname[0]) && kname[1] != 0) {
-                    int code = atoi(kname);
-                    if (code > 0 && code < 256)
-                        press_doom_key((unsigned char)code, 0, 1);
-                } else {
-                    handle_named_key(kname, got >= 2 ? sh : 0);
-                }
+                handle_named_key(kname, got >= 2 ? sh : 0);
             }
         } else if (start[0] == 'S' && start[1] == ' ') {
             int a, b;
@@ -517,7 +500,7 @@ static void emit_pixel_frame(void)
     if (n > 0) write_all(msg, (size_t)n);
 }
 
-// ---- Ultra-sharp Ward-optimal 22-glyph solid BMP Raster renderer -----------
+// ---- Block-character Raster renderer (8x8 subpixels, 27 solid BMP glyphs) --
 
 #define DEFAULT_COLOR 0x01000000u
 #define MAX_PALETTE_PAIRS 1020
@@ -825,7 +808,6 @@ typedef struct {
     uint32_t fg;
     uint32_t bg;
     int weight;
-    int remap;       // index in pair_list after capping
 } pair_entry_t;
 
 static ht_slot_t ht[HT_SIZE];
@@ -881,7 +863,6 @@ static int count_unique_pairs(const cell_t *cells, int count, int r_rows, int c_
                     pair_list[unique].fg = fg;
                     pair_list[unique].bg = bg;
                     pair_list[unique].weight = w;
-                    pair_list[unique].remap = unique;
                 }
                 unique++;
                 break;
@@ -902,8 +883,11 @@ static int count_unique_pairs(const cell_t *cells, int count, int r_rows, int c_
 static void enforce_palette_budget(cell_t *cells, int count, int c_cols, int r_rows)
 {
     if (count > pair_list_cap) {
-        pair_list_cap = count + 256;
-        pair_list = (pair_entry_t *)realloc(pair_list, (size_t)pair_list_cap * sizeof(pair_entry_t));
+        int next_cap = count + 256;
+        pair_entry_t *tmp = (pair_entry_t *)realloc(pair_list, (size_t)next_cap * sizeof(pair_entry_t));
+        if (!tmp) return;
+        pair_list = tmp;
+        pair_list_cap = next_cap;
     }
 
     int unique = count_unique_pairs(cells, count, r_rows, c_cols);
@@ -997,10 +981,14 @@ static void emit_raster_frame(void)
     static size_t cap = 0;
 
     if (raw > cap) {
+        cell_t *next_cells = (cell_t *)realloc(cellbuf, (size_t)count * sizeof(cell_t));
+        unsigned char *next_bin = (unsigned char *)realloc(bin, raw);
+        char *next_line = (char *)realloc(line, (raw * 4) / 3 + 64);
+        if (!next_cells || !next_bin || !next_line) return;
+        cellbuf = next_cells;
+        bin = next_bin;
+        line = next_line;
         cap = raw;
-        cellbuf = (cell_t *)realloc(cellbuf, (size_t)count * sizeof(cell_t));
-        bin = (unsigned char *)realloc(bin, raw);
-        line = (char *)realloc(line, (raw * 4) / 3 + 64);
     }
 
     update_sample_bounds(c, r);
